@@ -78,7 +78,8 @@ async function gateSiswa(){
     const r=await rpc('siswa_gabung',{p_token:token,p_nama:nama,p_kelas:kelas,p_absen:absen,p_nis:nis,p_rid:rid});
     try{localStorage.removeItem('tjkt-pending')}catch(e){}
     if(r&&r.unduh){tampilUnduh(r);return}
-    siswaMasuk(r,{nama,kelas,absen,nis},token,old&&old.secret===rid?old:null);
+    siswaMasuk(r,{nama,kelas,absen,nis},token,(!r.remedy&&old&&old.secret===rid)?old:null);
+    if(r.remedy)toast('Remedy ke-'+nz(r.remedy_ke)+': kerjakan ulang dari awal. Hasil sebelumnya tetap tersimpan di guru.','good');
   }catch(e){gerr(errMsg(e.message)+((!dbRemote()&&e.message==='token_salah')?HINT_DB:''));if(btn)btn.disabled=false;if(document.fullscreenElement)try{document.exitFullscreen()}catch(x){}}
 }
 /* setelah reset login: waktu dilanjutkan dari sisa terakhir yang dilaporkan, bukan dari awal */
@@ -286,6 +287,7 @@ async function monPoll(){
 }
 function monStatus(p,now){
   const age=(now-p.terakhir)/1000,off=age>25&&p.status!=='selesai';
+  if(p.remedy_baru)return['Menunggu remedy','mute'];
   if(p.status==='selesai')return['Selesai','good'];
   if(p.terkunci)return['Terkunci','bad'];
   if(off)return['Offline','mute'];
@@ -307,13 +309,13 @@ function monRender(){
   h+='</div>';
   if(cur){
     h+='<div class="stats"><div><b>'+ps.length+'</b><span>Peserta</span></div><div><b>'+cnt.work+'</b><span>Mengerjakan</span></div><div><b>'+cnt.done+'</b><span>Selesai</span></div><div><b style="color:var(--bad)">'+cnt.lock+'</b><span>Terkunci</span></div><div><b style="color:var(--bad)">'+ps.filter(perlu).length+'</b><span>Perlu ditinjau</span></div></div>';
-    h+='<div class="row" style="margin:8px 0"><span class="small muted">Untuk semua peserta:</span><button class="btn sm" data-mo="a-kunci">Kunci</button><button class="btn sm" data-mo="a-buka">Buka kunci</button><button class="btn sm" data-mo="a-tambah">+10 menit</button><button class="btn sm" data-mo="a-pesan">Pesan</button><button class="btn sm bad" data-mo="a-akhiri">Akhiri semua</button></div>';
+    h+='<div class="row" style="margin:8px 0"><span class="small muted">Untuk semua peserta:</span><button class="btn sm" data-mo="a-kunci">Kunci</button><button class="btn sm" data-mo="a-buka">Buka kunci</button><button class="btn sm" data-mo="a-tambah">+10 menit</button><button class="btn sm" data-mo="a-pesan">Pesan</button><button class="btn sm" data-mo="remedy-massal" title="Beri remedy ke siswa dengan nilai di bawah batas">Remedy…</button><button class="btn sm bad" data-mo="a-akhiri">Akhiri semua</button></div>';
     h+='<div class="tw"><table class="t mt"><thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Sisa</th><th>Skor</th><th>Nilai guru</th><th>Cek</th><th>Pelang.</th><th>Perangkat/kabel</th><th>Aktif</th><th>Aksi</th></tr></thead><tbody>';
     if(!ps.length)h+='<tr><td colspan="12" class="muted" style="padding:18px;text-align:center">Belum ada siswa yang masuk. Bagikan token <b>'+esc(cur.token)+'</b>.</td></tr>';
     for(const p of ps){
       const[sl,sc]=monStatus(p,now),s=p.state||{},age=Math.max(0,(now-p.terakhir)/1000);
       const sisa=p.status==='selesai'||s.sisa==null?'-':(s.phase==='run'?fmtS(s.sisa-age):'-');
-      h+='<tr data-pid="'+esc(p.id)+'"><td>'+esc(p.absen)+'</td><td><b>'+esc(p.nama)+'</b></td><td>'+esc(p.kelas)+'</td><td><span class="pill st-'+sc+'">'+sl+'</span></td><td class="mono">'+sisa+(p.tambah_menit?' <span class="muted">(+'+nz(p.tambah_menit)+')</span>':'')+'</td><td class="mono">'+(s.skor!=null?fmt1(nz(s.skor)):'-')+'</td><td class="mono">'+(p.nilai_guru?fmt1(p.nilai_guru.total):'-')+'</td><td>'+(s.cek!=null?nz(s.cek):'-')+'</td><td style="color:'+(p.viol?'var(--bad)':'inherit')+'">'+nz(p.viol)+(perlu(p)?' <span title="Perlu ditinjau guru" aria-label="Perlu ditinjau">⚠</span>':'')+'</td><td>'+(s.dev!=null?nz(s.dev)+'/'+nz(s.kab):'-')+'</td><td class="muted">'+(age<60?Math.round(age)+' dtk':Math.round(age/60)+' mnt')+'</td><td class="act"><button class="btn sm" data-ma="detail">Detail</button><button class="btn sm" data-ma="'+(p.terkunci?'buka':'kunci')+'">'+(p.terkunci?'Buka':'Kunci')+'</button><button class="btn sm" data-ma="tambah">+10</button><button class="btn sm" data-ma="pesan">Pesan</button>'+(p.status==='selesai'?'':'<button class="btn sm" data-ma="akhiri">Akhiri</button>')+(p.ada_hasil?'<button class="btn sm" data-ma="'+((p.unduh_sampai||0)>now?'unduh_cabut':'unduh')+'" title="Izinkan siswa masuk hanya untuk mengunduh PDF dan JSON">'+((p.unduh_sampai||0)>now?'Cabut unduh':'Akses unduh')+'</button><button class="btn sm pri" data-ma="hasil">Periksa</button><button class="btn sm pri" data-ma="nilai">Nilai</button>':'')+'<button class="btn sm bad" data-ma="reset">Reset</button></td></tr>';
+      h+='<tr data-pid="'+esc(p.id)+'"><td>'+esc(p.absen)+'</td><td><b>'+esc(p.nama)+'</b>'+(p.remedy_ke>0?' <span class="pill" title="Remedy ke-'+nz(p.remedy_ke)+'. Percobaan sebelumnya tersimpan.">R'+nz(p.remedy_ke)+'</span>':'')+'</td><td>'+esc(p.kelas)+'</td><td><span class="pill st-'+sc+'">'+sl+'</span></td><td class="mono">'+sisa+(p.tambah_menit?' <span class="muted">(+'+nz(p.tambah_menit)+')</span>':'')+'</td><td class="mono">'+(s.skor!=null?fmt1(nz(s.skor)):'-')+'</td><td class="mono">'+(p.nilai_guru?fmt1(p.nilai_guru.total):'-')+'</td><td>'+(s.cek!=null?nz(s.cek):'-')+'</td><td style="color:'+(p.viol?'var(--bad)':'inherit')+'">'+nz(p.viol)+(perlu(p)?' <span title="Perlu ditinjau guru" aria-label="Perlu ditinjau">⚠</span>':'')+'</td><td>'+(s.dev!=null?nz(s.dev)+'/'+nz(s.kab):'-')+'</td><td class="muted">'+(age<60?Math.round(age)+' dtk':Math.round(age/60)+' mnt')+'</td><td class="act"><button class="btn sm" data-ma="detail">Detail</button><button class="btn sm" data-ma="'+(p.terkunci?'buka':'kunci')+'">'+(p.terkunci?'Buka':'Kunci')+'</button><button class="btn sm" data-ma="tambah">+10</button><button class="btn sm" data-ma="pesan">Pesan</button>'+(p.status==='selesai'?'':'<button class="btn sm" data-ma="akhiri">Akhiri</button>')+(p.remedy_baru?'<button class="btn sm" data-ma="remedy_batal" title="Kembalikan hasil sebelumnya (hanya sebelum siswa mulai)">Batal remedy</button>':'')+(p.ada_hasil?'<button class="btn sm" data-ma="remedy" title="Beri kesempatan mengerjakan ulang; hasil lama tetap tersimpan">Remedy</button><button class="btn sm" data-ma="'+((p.unduh_sampai||0)>now?'unduh_cabut':'unduh')+'" title="Izinkan siswa masuk hanya untuk mengunduh PDF dan JSON">'+((p.unduh_sampai||0)>now?'Cabut unduh':'Akses unduh')+'</button><button class="btn sm pri" data-ma="hasil">Periksa</button><button class="btn sm pri" data-ma="nilai">Nilai</button>':'')+'<button class="btn sm bad" data-ma="reset">Reset</button></td></tr>';
     }
     h+='</tbody></table></div>';
   }else h+='<div class="card muted">Belum ada sesi. Tekan <b>+ Sesi baru</b> untuk membuat token asesmen.</div>';
@@ -361,6 +363,8 @@ async function monDetail(pid){
     const r=await rpc('guru_detail',{p_key:gk(),p_pid:pid}),p=r.peserta,s=p.state||{};
     const[sl]=monStatus(Object.assign({},p),r.server_ms);
     let h='<div class="row"><span class="pill">'+sl+'</span><span class="small muted">Paket '+esc(s.paket||'-')+' · aktif '+Math.round((r.server_ms-p.terakhir)/1000)+' dtk lalu</span></div><table class="t" style="margin:8px 0"><tr><th>Nama</th><td>'+esc(p.nama)+'</td><th>Kelas / absen</th><td>'+esc(p.kelas)+' / '+esc(p.absen)+'</td></tr><tr><th>NIS</th><td>'+esc(p.nis||'-')+'</td><th>Skor otomatis</th><td>'+(s.skor!=null?fmt1(nz(s.skor)):'-')+' / 70 <span class="muted small">(dilaporkan perangkat siswa)</span></td></tr><tr><th>Cek mandiri</th><td>'+(s.cek!=null?nz(s.cek):'-')+'</td><th>Pelanggaran</th><td style="color:'+(s.viol?'var(--bad)':'inherit')+'">'+nz(s.viol)+' · layar penuh: '+(s.fs?'ya':'tidak')+'</td></tr></table>';
+    if(r.percobaan&&r.percobaan.length){MON.rw=r.percobaan;MON.rwNama=p.nama;MON.rwKelas=p.kelas;MON.rwAbsen=p.absen;
+      h+='<h3 style="margin:8px 0 4px;font-size:13px">Riwayat percobaan sebelumnya (remedy)</h3><table class="t"><tr><th>Percobaan</th><th>Skor otomatis</th><th>Nilai guru</th><th>Pelanggaran</th><th></th></tr>'+r.percobaan.map(x=>'<tr><td>Ke-'+nz(x.ke)+'</td><td>'+(x.hasil&&x.hasil.skor?fmt1(nz(x.hasil.skor.otomatis)):'-')+'</td><td>'+(x.nilai_guru?fmt1(nz(x.nilai_guru.total)):'-')+'</td><td>'+nz(x.viol)+'</td><td><button class="btn sm" data-g="rwjson" data-ke="'+nz(x.ke)+'">Unduh JSON</button></td></tr>').join('')+'</table>'}
     h+='<h3 style="margin:8px 0 4px;font-size:13px">Jaringan siswa saat ini</h3>'+topoSVG(r.snap);
     h+='<h3 style="margin:10px 0 4px;font-size:13px">Catatan pelanggaran</h3>'+((s.log&&s.log.length)?'<table class="t">'+s.log.map(e=>'<tr><td class="mono">'+esc(e.t)+'</td><td>'+esc(e.ket)+'</td><td>'+(e.n?'#'+nz(e.n):'info')+'</td></tr>').join('')+'</table>':'<p class="small muted">Tidak ada.</p>');
     h+='<h3 style="margin:10px 0 4px;font-size:13px">Bukti uji terakhir</h3>'+((s.tests&&s.tests.length)?'<table class="t">'+s.tests.map(e=>'<tr><td class="mono">'+esc(e.t)+'</td><td>'+esc(e.dari)+' → '+esc(e.ke)+'</td><td>'+(e.ok?'Berhasil':'Gagal')+'</td></tr>').join('')+'</table>':'<p class="small muted">Belum ada.</p>');
@@ -396,7 +400,7 @@ function nlHitung(){const{o}=nlVals();let t=0;for(const k of NL)if(o[k[0]]>=0)t+
 function monCSV(){
   const d=MON.data;if(!d)return;
   const q=v=>{let t=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(t)&&!/^-?\d+([.,]\d+)?$/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
-  const rows=[['Nama','Kelas','Absen','NIS','Status','Skor otomatis dilaporkan siswa (maks 70)','Pelanggaran','Cek mandiri','Terkunci','Rancangan (10)','Analisis (8)','Dokumentasi (7)','Sikap (5)','Nilai guru (maks 30)','Nilai akhir (maks 100)','Catatan guru']].concat(d.peserta.map(p=>[p.nama,p.kelas,p.absen,p.nis,p.status,p.state&&p.state.skor!=null?String(p.state.skor).replace('.',','):'',p.viol,p.state&&p.state.cek!=null?p.state.cek:'',p.terkunci?'ya':'tidak'].concat(csvNilai(p))));
+  const rows=[['Nama','Kelas','Absen','NIS','Status','Skor otomatis dilaporkan siswa (maks 70)','Pelanggaran','Cek mandiri','Terkunci','Rancangan (10)','Analisis (8)','Dokumentasi (7)','Sikap (5)','Nilai guru (maks 30)','Nilai akhir (maks 100)','Catatan guru','Remedy ke','Riwayat percobaan sebelumnya']].concat(d.peserta.map(p=>[p.nama,p.kelas,p.absen,p.nis,p.status,p.state&&p.state.skor!=null?String(p.state.skor).replace('.',','):'',p.viol,p.state&&p.state.cek!=null?p.state.cek:'',p.terkunci?'ya':'tidak'].concat(csvNilai(p)).concat([p.remedy_ke||0,(p.riwayat||[]).map(x=>'R'+x.ke+': skor '+(x.skor!=null?x.skor:'-')+' / guru '+(x.guru!=null?x.guru:'-')).join('; ')])));
   const cur=MON.sesi.find(s=>s.id===MON.cur)||{token:'sesi'};
   saveAny('Rekap_'+cur.token+'.csv','﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv');
 }
@@ -467,3 +471,29 @@ PA.admdel=b=>cbConfirm('Hapus akun guru ini? Akses guru itu langsung berhenti.',
 PA.monopen=monOpen;
 
 
+
+/* ---------- remedy (percobaan ulang) ---------- */
+function nilaiRemedy(p){
+  const sk=p.state&&p.state.skor!=null?+p.state.skor:null;
+  if(sk==null)return{v:null,j:''};
+  if(p.nilai_guru&&p.nilai_guru.total!=null)return{v:sk+(+p.nilai_guru.total),j:'akhir'};
+  return{v:sk/70*100,j:'estimasi'};
+}
+function remedyDialog(){
+  const d=MON.data;if(!d)return;
+  const c=d.peserta.filter(p=>p.ada_hasil&&(p.remedy_ke||0)<3);
+  if(!c.length){toast('Belum ada siswa yang selesai dan bisa diberi remedy.','warn');return}
+  const rows=c.map(p=>{const n=nilaiRemedy(p);return'<tr data-rp="'+esc(p.id)+'" data-nv="'+(n.v==null?'':n.v)+'"><td><input type="checkbox" data-rm aria-label="Pilih '+esc(p.nama)+'"></td><td>'+esc(p.absen)+'</td><td><b>'+esc(p.nama)+'</b>'+(p.remedy_ke>0?' <span class="pill">R'+nz(p.remedy_ke)+'</span>':'')+'</td><td class="mono">'+(p.state&&p.state.skor!=null?fmt1(nz(p.state.skor)):'-')+'</td><td class="mono">'+(p.nilai_guru?fmt1(nz(p.nilai_guru.total)):'-')+'</td><td class="mono">'+(n.v==null?'-':fmt1(n.v)+(n.j==='estimasi'?' <span class="muted">(estimasi)</span>':''))+'</td></tr>'}).join('');
+  showDlg(dlgShell('Remedy asesmen','<p class="small muted">Hasil, nilai guru, dan catatan pelanggaran percobaan sebelumnya <b>tetap tersimpan</b> (riwayat di Detail). Siswa mengerjakan ulang dari awal dengan waktu penuh, dan boleh masuk dari perangkat mana pun. Maksimal 3 kali remedy.</p>'
+   +'<div class="row" style="margin:6px 0;align-items:end"><div class="fld"><label for="rm-thr">Nilai batas (di bawah atau sama dengan)</label><input id="rm-thr" type="number" min="0" max="100" value="55" style="width:90px"></div><button class="btn sm" data-g="rmapply">Pilih otomatis</button><button class="btn sm" data-g="rmnone">Kosongkan</button></div>'
+   +'<p class="small muted" style="margin:0 0 6px">Nilai = skor otomatis + nilai guru (maks 100). Bila nilai guru belum diisi, dipakai estimasi skor otomatis ÷ 70 × 100.</p>'
+   +'<div class="tw" style="max-height:46vh;overflow:auto"><table class="t"><thead><tr><th></th><th>No</th><th>Nama</th><th>Skor otomatis</th><th>Nilai guru</th><th>Nilai</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+   +'<div class="row" style="margin-top:8px"><button class="btn pri" data-g="rmgo">Beri remedy ke yang dipilih</button><span class="small muted" id="rm-n"></span></div>'),true);
+  rmApply();
+}
+function rmApply(){
+  const t=parseFloat(($('#rm-thr')||{}).value);
+  document.querySelectorAll('#dlg tr[data-rp]').forEach(tr=>{const v=tr.dataset.nv===''?null:+tr.dataset.nv;tr.querySelector('[data-rm]').checked=v!=null&&!isNaN(t)&&v<=t});
+  rmCount();
+}
+function rmCount(){const n=document.querySelectorAll('#dlg [data-rm]:checked').length,e=$('#rm-n');if(e)e.textContent=n+' siswa dipilih'}

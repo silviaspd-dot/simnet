@@ -171,6 +171,7 @@ function cbBind(){
     }
   });
   $('#dlg').addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.nl)nlHitung()});
+  $('#dlg').addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.rm!==undefined)rmCount()});
   $('#lockov').addEventListener('click',e=>{if(e.target.closest('[data-lk="fs"]')){if(isSplitOrSmall()){toast('Tutup mode split-screen / maksimalkan jendela browser terlebih dahulu.','bad');return}try{const req=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(req)req.call(document.documentElement).then(cbOverlay).catch(()=>toast('Browser menolak layar penuh. Pastikan jendela dimaksimalkan.','warn'));else toast('Layar penuh tidak didukung browser ini.','warn')}catch(x){}}});
   $('#cbmsg').addEventListener('click',e=>{if(e.target.closest('[data-lk="msgok"]')){$('#cbmsg').hidden=true}});
   $('#mon').addEventListener('click',e=>{
@@ -182,10 +183,12 @@ function cbBind(){
       else if(t==='pesan'){MON.msgTo=pid;showDlg(dlgShell('Kirim pesan','<div class="fld"><label for="mon-msg">Pesan untuk siswa</label><textarea id="mon-msg" rows="4" maxlength="300"></textarea></div><div class="row" style="margin-top:8px"><button class="btn pri" data-g="monsend">Kirim</button></div>'),true)}
       else if(t==='unduh'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Beri <b>'+esc(nm)+'</b> akses unduh selama 30 menit? Siswa masuk dengan data yang sama dan hanya melihat halaman untuk mengunduh PDF dan JSON. Asesmen tidak bisa dibuka atau dilanjutkan.',()=>monAksi('unduh',pid,{menit:30}),'Ya, beri akses')}
       else if(t==='unduh_cabut')monAksi('unduh_cabut',pid);
+      else if(t==='remedy'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Beri <b>'+esc(nm)+'</b> remedy? Hasil, nilai guru, dan pelanggaran saat ini diarsipkan (tetap bisa dilihat di Detail). Siswa mengerjakan ulang dari awal dengan waktu penuh.',()=>monAksi('remedy',pid),'Ya, beri remedy')}
+      else if(t==='remedy_batal'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Batalkan remedy <b>'+esc(nm)+'</b>? Hasil sebelumnya dikembalikan seperti semula. Hanya bisa selama siswa belum memulai remedy.',()=>monAksi('remedy_batal',pid),'Ya, batalkan')}
       else if(t==='reset'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Reset login <b>'+esc(nm)+'</b>? Data pekerjaan, sisa waktu, dan hitungan pelanggaran tetap tersimpan; siswa hanya diminta masuk ulang (misalnya ganti perangkat atau sesi macet).',()=>monAksi('reset',pid),'Ya, reset')}
       return}
     const m=e.target.closest('[data-mo]');if(!m)return;const t=m.dataset.mo;
-    if(t==='close')monClose();else if(t==='new')sesiDialog();else if(t==='csv')monCSV();
+    if(t==='close')monClose();else if(t==='new')sesiDialog();else if(t==='csv')monCSV();else if(t==='remedy-massal')remedyDialog();
     else if(t==='copytok'){const c=(MON.sesi.find(s=>s.id===MON.cur)||{}).token;try{navigator.clipboard.writeText(c).then(()=>toast('Token disalin.','good'),()=>toast('Salin manual: '+c,'warn'))}catch(x){toast('Salin manual: '+c,'warn')}}
     else if(t==='toggle'){const c=MON.sesi.find(s=>s.id===MON.cur);rpc('guru_sesi_ubah',{p_key:gk(),p_sesi:MON.cur,p_status:c.status==='buka'?'tutup':'buka'}).then(()=>monLoadSesi()).then(monPoll).catch(x=>toast(errMsg(x.message),'bad'))}
     else if(t==='del')cbConfirm('Hapus sesi ini beserta semua data pesertanya? Tindakan ini tidak bisa dibatalkan.',()=>rpc('guru_sesi_hapus',{p_key:gk(),p_sesi:MON.cur}).then(()=>monLoadSesi()).then(monPoll).catch(x=>toast(errMsg(x.message),'bad')),'Ya, hapus');
@@ -207,6 +210,11 @@ function cbBind(){
       rpc('guru_sesi_atur',{p_key:gk(),p_sesi:MON.cur,p_data:{durasi:d,tanggal:tg,aturan:$('#at-atr').value}}).then(()=>{closeDlg();toast('Sesi diperbarui. Siswa menerima perubahan dalam beberapa detik.','good');return monLoadSesi()}).then(()=>{MON.cur=MON.cur;monRender();return monPoll()}).catch(x=>{er.textContent=errMsg(x.message)})
     }
     else if(t==='monsend'){const txt=(($('#mon-msg')||{}).value||'').trim();if(!txt){toast('Tulis pesan dulu.','warn');return}closeDlg();monAksi('pesan',MON.msgTo,{teks:txt})}
+    else if(t==='rmapply')rmApply();
+    else if(t==='rmnone'){document.querySelectorAll('#dlg [data-rm]').forEach(c=>c.checked=false);rmCount()}
+    else if(t==='rmgo'){const ids=[...document.querySelectorAll('#dlg tr[data-rp]')].filter(tr=>tr.querySelector('[data-rm]').checked).map(tr=>tr.dataset.rp);if(!ids.length){toast('Pilih minimal satu siswa.','warn');return}
+      closeDlg();cbConfirm('Beri remedy ke <b>'+ids.length+' siswa</b>? Hasil mereka saat ini diarsipkan dan mereka mengerjakan ulang dari awal.',()=>monAksi('remedy',null,{pids:ids}),'Ya, beri remedy')}
+    else if(t==='rwjson'){const ke=+g.dataset.ke;const x=(MON.rw||[]).find(q=>q.ke===ke);if(x&&x.hasil)saveAny('Asesmen_'+String(MON.rwKelas).replace(/[^A-Za-z0-9]+/g,'_')+'_'+String(MON.rwAbsen).padStart(2,'0')+'_'+String(MON.rwNama).replace(/[^A-Za-z0-9]+/g,'_')+'_percobaan'+ke+'.json',JSON.stringify(x.hasil,null,1),'application/json')}
     else if(t==='cbyes'){const f=CB.confirmFn;CB.confirmFn=null;closeDlg();if(f)f()}
   });
   const bm=$('#b-mon');if(bm)bm.onclick=monOpen;

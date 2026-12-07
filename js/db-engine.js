@@ -14,6 +14,7 @@ function cbtEngine(S,fn,a,now,rid){
   const pinBaru=()=>{for(;;){const p=String(10000000+Math.floor(Math.random()*90000000));if(ph(p)===adminH()||S.guru.some(g=>g.pin_hash===ph(p)))continue;return p}};
   const sesiRow=s=>({id:s.id,token:s.token,judul:s.judul,status:s.status,policy:s.policy,dibuat:s.dibuat});
   const id=()=>rid();
+  const polP=(s0,p0)=>{if(!(p0.remedy_ke>0))return s0.policy;const o=Object.assign({},s0.policy);delete o.tanggal;return o};
   const audit=(x,y)=>{if(!S.audit)S.audit=[];S.audit.push({waktu:now,aksi:String(x).slice(0,60),rincian:String(y||'').slice(0,300)});if(S.audit.length>1000)S.audit.splice(0,S.audit.length-1000)};
   const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const kelasOK=(pol,kl)=>{const l=String(pol.kelas||'');if(!l)return true;return l.split(',').some(x=>x.trim().toUpperCase()===kl)};
@@ -62,7 +63,7 @@ function cbtEngine(S,fn,a,now,rid){
   case 'guru_pantau':{guru();const s=S.sesi.find(x=>x.id===a.p_sesi);if(!s)E('sesi_tidak_ada');
     const ps=S.peserta.filter(p=>p.sesi_id===s.id).sort((x,y)=>x.kelas<y.kelas?-1:x.kelas>y.kelas?1:x.absen-y.absen).map(p=>{
       const st=Object.assign({},p.state);delete st.log;delete st.tests;
-      return{id:p.id,nama:p.nama,kelas:p.kelas,absen:p.absen,nis:p.nis,status:p.status,terkunci:p.terkunci,tambah_menit:p.tambah_menit,masuk:p.masuk,terakhir:p.terakhir,viol:int(p.state.viol,0),ada_hasil:p.hasil!=null,unduh_sampai:p.unduh_sampai||0,nilai_guru:p.nilai_guru==null?null:p.nilai_guru,state:st}});
+      return{id:p.id,nama:p.nama,kelas:p.kelas,absen:p.absen,nis:p.nis,status:p.status,terkunci:p.terkunci,tambah_menit:p.tambah_menit,masuk:p.masuk,terakhir:p.terakhir,viol:int(p.state.viol,0),ada_hasil:p.hasil!=null,unduh_sampai:p.unduh_sampai||0,remedy_ke:p.remedy_ke||0,remedy_baru:!!p.remedy_baru,riwayat:(p.percobaan||[]).map(x=>({ke:x.ke,skor:x.hasil&&x.hasil.skor?x.hasil.skor.otomatis:null,guru:x.nilai_guru?x.nilai_guru.total:null,viol:x.viol})),nilai_guru:p.nilai_guru==null?null:p.nilai_guru,state:st}});
     return{server_ms:now,sesi:sesiRow(s),peserta:ps}}
   case 'guru_aksi':{guru();if(!S.sesi.some(x=>x.id===a.p_sesi))E('sesi_tidak_ada');
     const t=a.p_tipe,d=a.p_data||{};
@@ -75,13 +76,26 @@ function cbtEngine(S,fn,a,now,rid){
       sel.filter(p=>p.hasil==null).forEach(p=>{p.pesan.push({id:p.pesan.length+1,t:now,teks:String(d.teks).slice(0,300)});n++})}
     else if(t==='akhiri'){sel.filter(p=>p.hasil==null).forEach(p=>{p.paksa_akhir=true;n++})}
     else if(t==='reset'){if(a.p_pid==null)E('pid_wajib');const q=S.peserta.find(p=>p.sesi_id===a.p_sesi&&p.id===a.p_pid);if(q){q.secret=id()+id();q.reset_login=true;n=1}}
+    else if(t==='remedy'){
+      let ids;if(a.p_pid!=null)ids=[a.p_pid];else if(Array.isArray(d.pids))ids=d.pids;else E('pid_wajib');
+      for(const q of S.peserta.filter(x=>x.sesi_id===a.p_sesi&&ids.includes(x.id)&&x.hasil!=null)){
+        if((q.remedy_ke||0)>=3){if(a.p_pid!=null)E('remedy_maks');continue}
+        if(!q.percobaan)q.percobaan=[];
+        q.percobaan.push({ke:(q.remedy_ke||0)+1,hasil:q.hasil,nilai_guru:q.nilai_guru==null?null:q.nilai_guru,viol:int(q.state&&q.state.viol,0),masuk:q.masuk,selesai:q.terakhir,diarsipkan:now});
+        q.remedy_ke=(q.remedy_ke||0)+1;q.remedy_baru=true;q.hasil=null;q.nilai_guru=null;q.state={};q.snap=null;q.status='masuk';q.terkunci=false;
+        q.tambah_menit=0;q.paksa_akhir=false;q.viol_dasar=0;q.pesan=[];q.unduh_sampai=0;q.reset_login=false;q.secret=id()+id();n++}
+      if(n===0&&a.p_pid!=null)E('belum_ada_hasil')}
+    else if(t==='remedy_batal'){if(a.p_pid==null)E('pid_wajib');const q=S.peserta.find(x=>x.sesi_id===a.p_sesi&&x.id===a.p_pid);if(!q)E('peserta_tidak_ada');
+      if(!q.remedy_baru||!(q.percobaan&&q.percobaan.length))E('remedy_sudah_mulai');
+      const l=q.percobaan.pop();q.hasil=l.hasil;q.nilai_guru=l.nilai_guru==null?null:l.nilai_guru;q.state={viol:l.viol,phase:'done'};q.status='selesai';
+      q.remedy_ke=Math.max(0,(q.remedy_ke||0)-1);q.remedy_baru=false;q.secret=id()+id();n=1}
     else if(t==='unduh'){if(a.p_pid==null)E('pid_wajib');const q=S.peserta.find(p=>p.sesi_id===a.p_sesi&&p.id===a.p_pid&&p.hasil!=null);if(!q)E('belum_ada_hasil');
       q.unduh_sampai=now+Math.min(120,Math.max(5,int(d.menit,30)))*60000;n=1}
     else if(t==='unduh_cabut'){if(a.p_pid==null)E('pid_wajib');const q=S.peserta.find(p=>p.sesi_id===a.p_sesi&&p.id===a.p_pid);if(q){q.unduh_sampai=0;n=1}}
     else E('aksi_tidak_dikenal');
     return{n}}
   case 'guru_detail':{guru();const p=S.peserta.find(x=>x.id===a.p_pid);if(!p)E('peserta_tidak_ada');
-    return{server_ms:now,peserta:{id:p.id,nama:p.nama,kelas:p.kelas,absen:p.absen,nis:p.nis,status:p.status,terkunci:p.terkunci,tambah_menit:p.tambah_menit,masuk:p.masuk,terakhir:p.terakhir,state:p.state,nilai_guru:p.nilai_guru==null?null:p.nilai_guru},snap:p.snap==null?null:p.snap,hasil:p.hasil==null?null:p.hasil}}
+    return{server_ms:now,peserta:{id:p.id,nama:p.nama,kelas:p.kelas,absen:p.absen,nis:p.nis,status:p.status,terkunci:p.terkunci,tambah_menit:p.tambah_menit,masuk:p.masuk,terakhir:p.terakhir,state:p.state,nilai_guru:p.nilai_guru==null?null:p.nilai_guru},snap:p.snap==null?null:p.snap,hasil:p.hasil==null?null:p.hasil,remedy_ke:p.remedy_ke||0,percobaan:JSON.parse(JSON.stringify(p.percobaan||[]))}}
   case 'guru_nilai':{guru();const p=S.peserta.find(x=>x.id===a.p_pid);if(!p)E('peserta_tidak_ada');if(p.hasil==null)E('belum_ada_hasil');
     const n=a.p_nilai;if(!isObj(n))E('nilai_tidak_valid');
     const o={};let tot=0;
@@ -100,15 +114,22 @@ function cbtEngine(S,fn,a,now,rid){
     if(s.policy.reqNIS===true&&ns.length<4)E('nis_wajib');
     const p=S.peserta.find(x=>x.sesi_id===s.id&&x.kelas===kl&&x.absen===ab);
     if(p){
-      if(a.p_rid!=null&&a.p_rid===p.secret){p.terakhir=now;return{pid:p.id,secret:p.secret,policy:s.policy,judul:s.judul,sesi_id:s.id,masuk:p.masuk,server_ms:now,lanjut:true}}
+      if(a.p_rid!=null&&a.p_rid===p.secret){p.terakhir=now;return{pid:p.id,secret:p.secret,policy:polP(s,p),judul:s.judul,sesi_id:s.id,masuk:p.masuk,server_ms:now,lanjut:true}}
       if((p.unduh_sampai||0)>now&&p.hasil!=null){
         if(p.nama.trim().toUpperCase()!==nm.toUpperCase())E('data_tidak_cocok');
         if(p.nis&&String(p.nis).trim().toUpperCase()!==ns.toUpperCase())E('data_tidak_cocok');
         return{unduh:true,judul:s.judul,nama:p.nama,kelas:p.kelas,absen:p.absen,hasil:JSON.parse(JSON.stringify(p.hasil)),sampai:p.unduh_sampai,server_ms:now}}
+      if(p.remedy_baru){
+        if(p.nama.trim().toUpperCase()!==nm.toUpperCase())E('data_tidak_cocok');
+        if(p.nis&&String(p.nis).trim().toUpperCase()!==ns.toUpperCase())E('data_tidak_cocok');
+        const sec3=(typeof a.p_rid==='string'&&/^[0-9a-f]{32,128}$/.test(a.p_rid))?a.p_rid:id()+id();
+        p.secret=sec3;p.remedy_baru=false;p.masuk=now;p.terakhir=now;
+        const pl=Object.assign({},s.policy);delete pl.tanggal;
+        return{pid:p.id,secret:sec3,policy:pl,judul:s.judul,sesi_id:s.id,masuk:now,server_ms:now,lanjut:false,remedy:true,remedy_ke:p.remedy_ke}}
       if(p.reset_login){
         const sec2=(typeof a.p_rid==='string'&&/^[0-9a-f]{32,128}$/.test(a.p_rid))?a.p_rid:id()+id();
         p.secret=sec2;p.reset_login=false;p.terakhir=now;
-        return{pid:p.id,secret:sec2,policy:s.policy,judul:s.judul,sesi_id:s.id,masuk:p.masuk,server_ms:now,lanjut:true,reset:true,
+        return{pid:p.id,secret:sec2,policy:polP(s,p),judul:s.judul,sesi_id:s.id,masuk:p.masuk,server_ms:now,lanjut:true,reset:true,
           viol:Math.max(0,int(p.state.viol,0)),viol_dasar:p.viol_dasar||0,tambah_menit:p.tambah_menit||0,sisa:p.state.phase==='run'?Math.max(0,int(p.state.sisa,0)):null}}
       E('sudah_masuk');
     }
@@ -127,7 +148,7 @@ function cbtEngine(S,fn,a,now,rid){
     p.state=st;p.terakhir=now;p.terkunci=lock;
     p.status=p.hasil!=null?'selesai':(st.phase==='run'?'mengerjakan':'masuk');
     if(a.p_snap!=null&&String(a.p_snap).length<400000)p.snap=String(a.p_snap);
-    return{server_ms:now,terkunci:lock,tambah_menit:p.tambah_menit,paksa_akhir:p.paksa_akhir,pesan:p.pesan,sesi_status:s.status,terkirim:p.hasil!=null,masuk:p.masuk,durasi:/^\d+$/.test(String(s.policy.durasi))?+s.policy.durasi:null,tanggal:s.policy.tanggal==null?null:String(s.policy.tanggal),aturan:s.policy.aturan==null?null:String(s.policy.aturan)}}
+    return{server_ms:now,terkunci:lock,tambah_menit:p.tambah_menit,paksa_akhir:p.paksa_akhir,pesan:p.pesan,sesi_status:s.status,terkirim:p.hasil!=null,masuk:p.masuk,durasi:/^\d+$/.test(String(s.policy.durasi))?+s.policy.durasi:null,tanggal:p.remedy_ke>0?'':(s.policy.tanggal==null?null:String(s.policy.tanggal)),aturan:s.policy.aturan==null?null:String(s.policy.aturan)}}
   case 'siswa_kirim':{
     const p=S.peserta.find(x=>x.id===a.p_pid);if(!p)E('peserta_tidak_ada');
     if(p.secret!==a.p_secret)E('rahasia_salah');
