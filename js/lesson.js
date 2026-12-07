@@ -180,6 +180,8 @@ function cbBind(){
       else if(t==='kunci'||t==='buka'||t==='akhiri')monAksi(t,pid);
       else if(t==='tambah')monAksi('tambah',pid,{menit:10});
       else if(t==='pesan'){MON.msgTo=pid;showDlg(dlgShell('Kirim pesan','<div class="fld"><label for="mon-msg">Pesan untuk siswa</label><textarea id="mon-msg" rows="4" maxlength="300"></textarea></div><div class="row" style="margin-top:8px"><button class="btn pri" data-g="monsend">Kirim</button></div>'),true)}
+      else if(t==='unduh'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Beri <b>'+esc(nm)+'</b> akses unduh selama 30 menit? Siswa masuk dengan data yang sama dan hanya melihat halaman untuk mengunduh PDF dan JSON. Asesmen tidak bisa dibuka atau dilanjutkan.',()=>monAksi('unduh',pid,{menit:30}),'Ya, beri akses')}
+      else if(t==='unduh_cabut')monAksi('unduh_cabut',pid);
       else if(t==='reset'){const nm=a.closest('tr').querySelector('b').textContent;cbConfirm('Reset login <b>'+esc(nm)+'</b>? Data pekerjaan, sisa waktu, dan hitungan pelanggaran tetap tersimpan; siswa hanya diminta masuk ulang (misalnya ganti perangkat atau sesi macet).',()=>monAksi('reset',pid),'Ya, reset')}
       return}
     const m=e.target.closest('[data-mo]');if(!m)return;const t=m.dataset.mo;
