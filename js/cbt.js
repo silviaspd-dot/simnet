@@ -320,8 +320,32 @@ function monRender(){
     h+='</tbody></table></div>';
   }else h+='<div class="card muted">Belum ada sesi. Tekan <b>+ Sesi baru</b> untuk membuat token asesmen.</div>';
   h+='</div>';
-  const keep=m.querySelector('.mb');const sc=keep?keep.scrollTop:0;
-  m.innerHTML=h;const nb=m.querySelector('.mb');if(nb)nb.scrollTop=sc;
+  /* Perbarui DOM secukupnya (bukan membangun ulang), supaya posisi gulir vertikal/horizontal dan fokus tidak hilang tiap polling */
+  const keep=m.querySelector('.mb'),tw=m.querySelector('.tw');
+  const sc=keep?keep.scrollTop:0,sl=tw?tw.scrollLeft:0;
+  const t=document.createElement('div');t.innerHTML=h;
+  if(!m.firstElementChild)m.innerHTML=h;else morphKids(m,t);
+  const nb=m.querySelector('.mb'),nt=m.querySelector('.tw');
+  if(nb&&nb.scrollTop!==sc)nb.scrollTop=sc;if(nt&&nt.scrollLeft!==sl)nt.scrollLeft=sl;
+}
+function morphKids(a,b){
+  const key=n=>n.nodeType===1&&n.dataset&&n.dataset.pid?n.dataset.pid:null;
+  const kb=[...b.childNodes],ex={};
+  for(const n of a.childNodes){const k=key(n);if(k)ex[k]=n}
+  kb.forEach((w,i)=>{
+    const cur=a.childNodes[i],k=key(w);
+    if(k&&ex[k]){const e=ex[k];if(e!==cur)a.insertBefore(e,cur||null);morphNode(e,w)}
+    else if(cur&&!key(cur)&&!k&&cur.nodeType===w.nodeType&&cur.nodeName===w.nodeName)morphNode(cur,w);
+    else a.insertBefore(w,cur||null);
+  });
+  while(a.childNodes.length>kb.length)a.removeChild(a.lastChild);
+}
+function morphNode(a,b){
+  if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return}
+  if(a.outerHTML===b.outerHTML)return;
+  for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+  for(const at of b.attributes)if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
+  morphKids(a,b);
 }
 function todayStr(ms){return new Date(ms==null?Date.now()+(CB.skew||0):ms).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'})}
 function fmtTglIso(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');if(!m)return '';return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12)).toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}
